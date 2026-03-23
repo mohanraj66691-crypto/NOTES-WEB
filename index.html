@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSE Notes Portal</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+
+<!-- ══════════════════════════════════════════
+     FIREBASE  –  Only Auth + Firestore used
+     NO Storage = NO cost worries
+══════════════════════════════════════════ -->
+<script type="module">
+  import { initializeApp }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getAuth, createUserWithEmailAndPassword,
+           signInWithEmailAndPassword, signOut, onAuthStateChanged }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { getFirestore, doc, setDoc, getDoc,
+           collection, addDoc, getDocs, query,
+           where, deleteDoc, serverTimestamp }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  /* ══════════════════════════════════════════
+     PASTE YOUR FIREBASE CONFIG HERE
+     Get it from: Firebase Console →
+     Project Settings → Your Apps → Web App
+  ══════════════════════════════════════════ */
+  const firebaseConfig = {
+        apiKey: "AIzaSyAT7yYGOBq4N2PR4xptao7WYule72hf0MQ",
+    authDomain: "notes-app-8059e.firebaseapp.com",
+    projectId: "notes-app-8059e",
+    storageBucket: "notes-app-8059e.firebasestorage.app",
+    messagingSenderId: "66211770418",
+    appId: "1:66211770418:web:362d276d408c7d4f94cc2b"
+  };
+  /* ══════════════════════════════════════════ */
+
+  const app  = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db   = getFirestore(app);
+
+  window.__fb = {
+    auth, db,
+    createUserWithEmailAndPassword,
+    signInWithEmailAndPassword,
+    signOut, onAuthStateChanged,
+    doc, setDoc, getDoc,
+    collection, addDoc, getDocs,
+    query, where, deleteDoc, serverTimestamp
+  };
+
+  // Auto-restore session
+  onAuthStateChanged(auth, async user => {
+    if (user) {
+      try {
+        const snap = await getDoc(doc(db, "users", user.uid));
+        if (snap.exists()) {
+          window.__me = { uid: user.uid, ...snap.data() };
+          if (document.getElementById('pg-landing').classList.contains('active')) {
+            afterLogin();
+          }
+        }
+      } catch(_) {}
+    }
+  });
+</script>
+</head>
+<body>
+
+<div id="loader"><div class="spin"></div><div style="font-size:.85rem;color:var(--muted)" id="loader-txt">Loading…</div></div>
+<div id="toast"></div>
+
+<!-- ══════════════════════════════════════════
+     LANDING
+══════════════════════════════════════════ -->
+<div class="pg active" id="pg-landing">
+  <div class="hero">
+    <div class="hero-icon">
+      <img src="img2.jpeg" alt="college logo" width="60">
+    </div>
+    <h1>CSE Notes<br><em>Portal</em></h1>
+    <p>Your complete notes hub for all 4 years of Computer Science Engineering.</p>
+    <div class="role-cards">
+      <div class="role-card rc-student" onclick="openAuth('student')">
+        <div class="rc-ico">🎓</div>
+        <h3>Student</h3>
+        <p>Browse & download notes</p>
+      </div>
+      <div class="role-card rc-staff" onclick="openAuth('staff')">
+        <div class="rc-ico">👩‍🏫</div>
+        <h3>Staff</h3>
+        <p>Upload & manage notes</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     YEAR SELECT
+══════════════════════════════════════════ -->
+<div class="pg" id="pg-year">
+  <div class="topbar">
+    <div class="topbar-logo">   <img src="img2.jpeg" alt="college logo" width="20">
+      
+       <span>CSE</span> Portal</div>
+    <div class="topbar-right">
+      <span class="chip" id="chip-year"></span>
+      <span style="font-size:.82rem;color:var(--muted)" id="uname-year"></span>
+      <button class="btn btn-ghost btn-sm" onclick="doLogout()">Sign Out</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="ph"><h2>Select Year</h2><p>Choose your academic year — CSE Department</p></div>
+    <div class="grid">
+      <div class="gc" onclick="goYear(1)"><div class="gc-ico">1️⃣</div><h3>1st Year</h3><p>Semester 1 & 2</p></div>
+      <div class="gc" onclick="goYear(2)"><div class="gc-ico">2️⃣</div><h3>2nd Year</h3><p>Semester 3 & 4</p></div>
+      <div class="gc" onclick="goYear(3)"><div class="gc-ico">3️⃣</div><h3>3rd Year</h3><p>Semester 5 & 6</p></div>
+      <div class="gc" onclick="goYear(4)"><div class="gc-ico">4️⃣</div><h3>4th Year</h3><p>Semester 7 & 8</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SEMESTER SELECT
+══════════════════════════════════════════ -->
+<div class="pg" id="pg-sem">
+  <div class="topbar">
+    <div class="topbar-logo"><img src="img2.jpeg" alt="college logo" width="20"><span>CSE</span> Portal</div>
+    <div class="topbar-right">
+      <span class="chip" id="chip-sem"></span>
+      <button class="btn btn-back btn-sm" onclick="show('pg-year')">← Back</button>
+      <button class="btn btn-ghost btn-sm" onclick="doLogout()">Sign Out</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="crumb">Home › <b id="bc-year"></b></div>
+    <div class="ph"><h2>Select Semester</h2><p id="sem-sub"></p></div>
+    <div class="grid" id="sem-grid"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     NOTES
+══════════════════════════════════════════ -->
+<div class="pg" id="pg-notes">
+  <div class="topbar">
+    <div class="topbar-logo"><img src="img2.jpeg" alt="college logo" width="20"> <span>CSE</span> Portal</div>
+    <div class="topbar-right">
+      <span class="chip" id="chip-notes"></span>
+      <button class="btn btn-back btn-sm" onclick="show('pg-sem')">← Back</button>
+      <button class="btn btn-ghost btn-sm" onclick="doLogout()">Sign Out</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="crumb">Home › <b id="bc-year2"></b> › <b id="bc-sem"></b></div>
+    <div class="ph"><h2 id="notes-h"></h2><p id="notes-sub"></p></div>
+    <div class="notes-bar">
+      <div class="notes-count" id="notes-count"></div>
+      <button class="btn btn-green btn-sm" id="add-btn" onclick="openAdd()" style="display:none">+ Add Note</button>
+    </div>
+    <div class="notes-list" id="notes-list">
+      <div class="empty"><div class="e-ico">🔄</div><p>Loading…</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     AUTH MODAL
+══════════════════════════════════════════ -->
+<div class="overlay" id="ov-auth">
+<div class="modal">
+  <button class="modal-x" onclick="closeAuth()">✕</button>
+  <h2 id="auth-h">Login</h2>
+  <p class="modal-sub" id="auth-sub"></p>
+  <div class="tabs">
+    <button class="tab on" id="t-login" onclick="switchTab('login')">Login</button>
+    <button class="tab"    id="t-reg"   onclick="switchTab('reg')">Register</button>
+  </div>
+
+  <!-- LOGIN FORM -->
+  <div id="frm-login">
+    <div class="f"><label>Email</label><input type="email" id="l-email" placeholder="yourname@email.com"></div>
+    <div class="f"><label>Password</label><input type="password" id="l-pass" placeholder="••••••••"></div>
+    <button class="auth-submit" id="l-btn" onclick="doLogin()">Sign In</button>
+  </div>
+
+  <!-- REGISTER FORM -->
+  <div id="frm-reg" style="display:none">
+    <div class="f"><label>Full Name</label><input type="text" id="r-name" placeholder="Your full name"></div>
+    <div class="f"><label>Email</label><input type="email" id="r-email" placeholder="yourname@email.com"></div>
+    <div class="f"><label>Password</label><input type="password" id="r-pass" placeholder="At least 6 characters"></div>
+    <!-- Student only -->
+    <div id="r-roll-f" class="f"><label>Roll Number</label><input type="text" id="r-roll" placeholder="e.g. 21CS001"></div>
+    <div id="r-year-f" class="f">
+      <label>Your Year</label>
+      <select id="r-year">
+        <option value="1">1st Year</option><option value="2">2nd Year</option>
+        <option value="3">3rd Year</option><option value="4">4th Year</option>
+      </select>
+    </div>
+    <!-- Staff only -->
+    <div id="r-sid-f" class="f" style="display:none"><label>Staff ID</label><input type="text" id="r-sid" placeholder="e.g. STF001"></div>
+    <div id="r-sub-f" class="f" style="display:none"><label>Subject / Department</label><input type="text" id="r-sub" placeholder="e.g. Data Structures, CSE"></div>
+    <button class="auth-submit" id="r-btn" onclick="doRegister()">Create Account</button>
+  </div>
+
+  <div class="msg" id="auth-msg"></div>
+</div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     ADD NOTE MODAL  (Staff only)
+══════════════════════════════════════════ -->
+<div class="overlay" id="ov-add">
+<div class="modal">
+  <button class="modal-x" onclick="closeAdd()">✕</button>
+  <h2>Add Note</h2>
+  <p class="modal-sub" id="add-ctx"></p>
+
+  <div class="info-box">
+    <strong>ℹ️ How to share a note file:</strong>
+    Upload your PDF/DOC to <b>Google Drive</b> → Right-click → Share → "Anyone with the link" → Copy link → Paste below.
+    This way no storage cost is needed!
+  </div>
+
+  <div class="f"><label>Subject / Topic Title</label><input type="text" id="a-title" placeholder="e.g. Unit 2 – Linked Lists"></div>
+  <div class="f"><label>Description (optional)</label><input type="text" id="a-desc" placeholder="Brief description"></div>
+  <div class="f"><label>Google Drive / Any Download Link</label><input type="url" id="a-link" placeholder="https://drive.google.com/..."></div>
+  <div class="f">
+    <label>File Type</label>
+    <select id="a-type">
+      <option value="PDF">PDF</option><option value="DOC">Word Doc</option>
+      <option value="PPT">PowerPoint</option><option value="TXT">Text</option>
+      <option value="OTHER">Other</option>
+    </select>
+  </div>
+
+  <button class="btn btn-green" style="width:100%;justify-content:center;padding:12px;font-size:.95rem" onclick="doAdd()">Save Note</button>
+  <div class="msg" id="add-msg"></div>
+</div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SCRIPT
+══════════════════════════════════════════ -->
+<script>
+/* ── state ── */
+let _role = null, _year = null, _sem = null;
+const yearLabel = n => ['','1st Year','2nd Year','3rd Year','4th Year'][n];
+const semNums   = n => [(n-1)*2+1, (n-1)*2+2];
+
+/* ── UI helpers ── */
+function show(id) {
+  document.querySelectorAll('.pg').forEach(p=>p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function load(msg=''){
+  document.getElementById('loader-txt').textContent = msg||'Please wait…';
+  document.getElementById('loader').classList.add('on');
+}
+function unload(){ document.getElementById('loader').classList.remove('on'); }
+function toast(msg,type='ok'){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className='show '+type;
+  clearTimeout(t._t); t._t=setTimeout(()=>t.className='',3200);
+}
+function setMsg(id,msg,type){ const e=document.getElementById(id); e.textContent=msg; e.className='msg '+type; e.style.display='block'; }
+function clrMsg(id){ document.getElementById(id).style.display='none'; }
+
+function setChips(){
+  const u=window.__me; if(!u)return;
+  const cls = u.role==='staff'?'chip chip-staff':'chip chip-student';
+  const lbl = u.role==='staff'?'👩‍🏫 Staff':'🎓 Student';
+  ['year','sem','notes'].forEach(k=>{
+    const c=document.getElementById('chip-'+k); if(c){c.className=cls;c.textContent=lbl;}
+  });
+  const un=document.getElementById('uname-year'); if(un) un.textContent=u.name||'';
+}
+
+/* ── AUTH MODAL ── */
+function openAuth(role){
+  _role=role;
+  document.getElementById('auth-h').textContent   = role==='student'?'🎓 Student Portal':'👩‍🏫 Staff Portal';
+  document.getElementById('auth-sub').textContent  = role==='student'?'Login or register as a student':'Login or register as staff';
+  document.getElementById('l-btn').className       = 'auth-submit as-'+role;
+  document.getElementById('r-btn').className       = 'auth-submit as-'+role;
+  // show/hide fields
+  ['r-roll-f','r-year-f'].forEach(id=>document.getElementById(id).style.display=role==='student'?'':'none');
+  ['r-sid-f','r-sub-f'].forEach(id=>document.getElementById(id).style.display=role==='staff'?'':'none');
+  switchTab('login');
+  document.getElementById('ov-auth').classList.add('open');
+}
+function closeAuth(){ document.getElementById('ov-auth').classList.remove('open'); clrMsg('auth-msg'); }
+function switchTab(t){
+  document.getElementById('frm-login').style.display = t==='login'?'':'none';
+  document.getElementById('frm-reg').style.display   = t==='reg'  ?'':'none';
+  document.getElementById('t-login').classList.toggle('on',t==='login');
+  document.getElementById('t-reg').classList.toggle('on',t==='reg');
+  clrMsg('auth-msg');
+}
+
+/* ── LOGIN ── */
+async function doLogin(){
+  const fb=window.__fb;
+  if(!fb||!isConfigured()){ setMsg('auth-msg','⚙️ Firebase config not set. Please add your Firebase config in the HTML file.','err'); return; }
+  const email=document.getElementById('l-email').value.trim();
+  const pass =document.getElementById('l-pass').value;
+  if(!email||!pass){ setMsg('auth-msg','Please fill in all fields.','err'); return; }
+  load('Signing in…');
+  try{
+    const cred=await fb.signInWithEmailAndPassword(fb.auth,email,pass);
+    const snap=await fb.getDoc(fb.doc(fb.db,'users',cred.user.uid));
+    if(!snap.exists()) throw new Error('User record not found. Please register first.');
+    const data=snap.data();
+    if(data.role!==_role){
+      await fb.signOut(fb.auth);
+      throw new Error(`This account is a ${data.role} account. Please use the ${data.role} login instead.`);
+    }
+    window.__me={uid:cred.user.uid,...data};
+    closeAuth(); unload(); setChips(); show('pg-year');
+    toast('Welcome back, '+(data.name||'User')+'! 👋');
+  }catch(e){ unload(); setMsg('auth-msg',friendlyError(e.message),'err'); }
+}
+
+/* ── REGISTER ── */
+async function doRegister(){
+  const fb=window.__fb;
+  if(!fb||!isConfigured()){ setMsg('auth-msg','⚙️ Firebase config not set. Please add your Firebase config in the HTML file.','err'); return; }
+  const name =document.getElementById('r-name').value.trim();
+  const email=document.getElementById('r-email').value.trim();
+  const pass =document.getElementById('r-pass').value;
+  if(!name||!email||!pass){ setMsg('auth-msg','Please fill in all fields.','err'); return; }
+  if(pass.length<6){ setMsg('auth-msg','Password must be at least 6 characters.','err'); return; }
+  load('Creating account…');
+  try{
+    const cred=await fb.createUserWithEmailAndPassword(fb.auth,email,pass);
+    const extra = _role==='student'
+      ? { rollNo: document.getElementById('r-roll').value.trim(),
+          year:   parseInt(document.getElementById('r-year').value) }
+      : { staffId: document.getElementById('r-sid').value.trim(),
+          subject: document.getElementById('r-sub').value.trim() };
+    const userData={name,email,role:_role,createdAt:fb.serverTimestamp(),...extra};
+    await fb.setDoc(fb.doc(fb.db,'users',cred.user.uid),userData);
+    window.__me={uid:cred.user.uid,...userData};
+    closeAuth(); unload(); setChips(); show('pg-year');
+    toast('Account created! Welcome, '+name+'! 🎉','ok');
+  }catch(e){ unload(); setMsg('auth-msg',friendlyError(e.message),'err'); }
+}
+
+async function doLogout(){
+  const fb=window.__fb; if(fb) await fb.signOut(fb.auth);
+  window.__me=null; _year=_sem=null;
+  show('pg-landing'); toast('Signed out successfully.');
+}
+
+/* ── NAVIGATION ── */
+function goYear(y){
+  _year=y;
+  document.getElementById('bc-year').textContent  = yearLabel(y);
+  document.getElementById('bc-year2').textContent = yearLabel(y);
+  document.getElementById('sem-sub').textContent  = yearLabel(y)+' — pick a semester';
+  const [s1,s2]=semNums(y);
+  document.getElementById('sem-grid').innerHTML=`
+    <div class="gc" onclick="goSem(${s1})"><div class="gc-ico">📘</div><h3>Semester ${s1}</h3><p>${yearLabel(y)}</p></div>
+    <div class="gc" onclick="goSem(${s2})"><div class="gc-ico">📗</div><h3>Semester ${s2}</h3><p>${yearLabel(y)}</p></div>`;
+  document.getElementById('chip-sem').className  = document.getElementById('chip-year').className;
+  document.getElementById('chip-sem').textContent= document.getElementById('chip-year').textContent;
+  show('pg-sem');
+}
+
+async function goSem(s){
+  _sem=s;
+  document.getElementById('bc-sem').textContent   = 'Semester '+s;
+  document.getElementById('notes-h').textContent  = 'Semester '+s+' Notes';
+  document.getElementById('notes-sub').textContent= yearLabel(_year)+' — Semester '+s;
+  document.getElementById('add-ctx').textContent  = yearLabel(_year)+' • Semester '+s;
+  const u=window.__me;
+  document.getElementById('add-btn').style.display = u&&u.role==='staff'?'':'none';
+  document.getElementById('chip-notes').className   = document.getElementById('chip-year').className;
+  document.getElementById('chip-notes').textContent = document.getElementById('chip-year').textContent;
+  show('pg-notes'); await loadNotes();
+}
+
+/* ── NOTES ── */
+async function loadNotes(){
+  const fb=window.__fb;
+  const list=document.getElementById('notes-list');
+  list.innerHTML='<div class="empty"><div class="spin" style="margin:0 auto"></div></div>';
+  if(!fb||!isConfigured()){
+    list.innerHTML='<div class="empty"><div class="e-ico">⚙️</div><p>Firebase not configured yet.<br>Add your config to see notes.</p></div>';
+    return;
+  }
+  try{
+    const q=fb.query(fb.collection(fb.db,'notes'),fb.where('year','==',_year),fb.where('sem','==',_sem));
+    const snap=await fb.getDocs(q);
+    const docs=[]; snap.forEach(d=>docs.push({id:d.id,...d.data()}));
+    docs.sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+    document.getElementById('notes-count').textContent=docs.length+' note'+(docs.length!==1?'s':'')+' available';
+    if(!docs.length){
+      list.innerHTML='<div class="empty"><div class="e-ico">📂</div><p>No notes uploaded yet for this semester.<br>'+(window.__me?.role==='staff'?'Click "+ Add Note" to upload one.':'Check back later!')+' </p></div>';
+      return;
+    }
+    const u=window.__me;
+    const typeIcon={PDF:'📄',DOC:'📝',PPT:'📊',TXT:'📋',OTHER:'📎'};
+    list.innerHTML=docs.map(n=>{
+      const ico=typeIcon[n.fileType]||'📎';
+      const date=n.createdAt?new Date(n.createdAt.seconds*1000).toLocaleDateString('en-IN'):'';
+      const del=u&&u.role==='staff'?`<button class="btn btn-red btn-sm" onclick="delNote('${n.id}')">🗑️</button>`:'';
+      return `<div class="nc">
+        <div class="nc-ico">${ico}</div>
+        <div class="nc-info">
+          <h4>${n.title||'Untitled'}</h4>
+          <p>${n.desc||''}${date?' • '+date:''} • ${n.uploaderName||'Staff'} • ${n.fileType||'FILE'}</p>
+        </div>
+        <div class="nc-actions">
+          <a href="${n.link}" target="_blank" rel="noopener">
+            <button class="btn btn-green btn-sm">⬇️ Open</button>
+          </a>
+          ${del}
+        </div>
+      </div>`;
+    }).join('');
+  }catch(e){
+    list.innerHTML=`<div class="empty"><div class="e-ico">❌</div><p>${e.message}</p></div>`;
+  }
+}
+
+/* ── ADD NOTE ── */
+function openAdd(){ document.getElementById('ov-add').classList.add('open'); }
+function closeAdd(){ document.getElementById('ov-add').classList.remove('open'); clrMsg('add-msg'); resetAdd(); }
+function resetAdd(){
+  ['a-title','a-desc','a-link'].forEach(id=>document.getElementById(id).value='');
+}
+
+async function doAdd(){
+  const fb=window.__fb;
+  const title=document.getElementById('a-title').value.trim();
+  const link =document.getElementById('a-link').value.trim();
+  if(!title)    { setMsg('add-msg','Please enter a title.','err'); return; }
+  if(!link)     { setMsg('add-msg','Please enter the Google Drive / download link.','err'); return; }
+  if(!link.startsWith('http')){ setMsg('add-msg','Please enter a valid URL starting with http.','err'); return; }
+  const u=window.__me;
+  load('Saving note…');
+  try{
+    await fb.addDoc(fb.collection(fb.db,'notes'),{
+      title, link,
+      desc:     document.getElementById('a-desc').value.trim(),
+      fileType: document.getElementById('a-type').value,
+      year: _year, sem: _sem,
+      uploaderId:   u.uid,
+      uploaderName: u.name||'Staff',
+      createdAt:    fb.serverTimestamp()
+    });
+    unload(); closeAdd();
+    toast('Note added successfully! ✅','ok');
+    await loadNotes();
+  }catch(e){ unload(); setMsg('add-msg',e.message,'err'); }
+}
+
+async function delNote(id){
+  if(!confirm('Delete this note? This cannot be undone.')) return;
+  const fb=window.__fb; load('Deleting…');
+  try{
+    await fb.deleteDoc(fb.doc(fb.db,'notes',id));
+    unload(); toast('Note deleted.','ok'); await loadNotes();
+  }catch(e){ unload(); toast(e.message,'err'); }
+}
+
+/* ── Helpers ── */
+function isConfigured(){
+  try{
+    const cfg=document.querySelector('script[type="module"]').textContent;
+    return !cfg.includes('"YOUR_API_KEY"');
+  }catch(_){ return true; }
+}
+function friendlyError(msg){
+  if(msg.includes('invalid-credential')||msg.includes('wrong-password')||msg.includes('user-not-found'))
+    return '❌ Incorrect email or password. Please try again or register first.';
+  if(msg.includes('email-already-in-use'))
+    return '⚠️ This email is already registered. Please login instead.';
+  if(msg.includes('network-request-failed'))
+    return '🌐 Network error. Check your internet connection.';
+  if(msg.includes('too-many-requests'))
+    return '⏳ Too many attempts. Please wait a few minutes and try again.';
+  return msg;
+}
+</script>
+</body>
+</html>
